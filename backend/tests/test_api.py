@@ -3,11 +3,11 @@ from shutil import copy
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-pytestmark = pytest.mark.anyio
-
 from backend.app.api import get_dataset
 from backend.app.ingestion import ROOT, load_dataset
 from backend.app.main import app
+
+pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
