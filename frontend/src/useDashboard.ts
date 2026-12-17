@@ -13,14 +13,9 @@ export function useDashboard() {
   useEffect(() => {
     const controller = new AbortController()
     setPending(true)
-    const params = new URLSearchParams()
-    filters.service.forEach(name => params.append('service', name))
-    if (filters.search.trim()) params.set('search', filters.search.trim())
-    if (filters.start_date) params.set('start_date', filters.start_date)
-    if (filters.end_date) params.set('end_date', filters.end_date)
     const timer = window.setTimeout(async () => {
       try {
-        const response = await getDashboard(params.toString(), controller.signal)
+        const response = await getDashboard(filters, controller.signal)
         if (!controller.signal.aborted) {
           setResult(response)
           setFailure('')

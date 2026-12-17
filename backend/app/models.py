@@ -3,15 +3,24 @@ from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 
+def parse_day(value: str | Date) -> Date:
+    if type(value) is Date:
+        return value
+    if isinstance(value, str) and len(value) == 10 and value[4] == value[7] == "-":
+        return Date.fromisoformat(value)
+    raise ValueError("Expected YYYY-MM-DD")
+
+
+CalendarDay = Annotated[Date, BeforeValidator(parse_day)]
 Count = Annotated[int, Field(strict=True, ge=0)]
 
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
-    date: Date
+    date: CalendarDay
     service: str
     region: str
     requests: Count
@@ -25,15 +34,6 @@ class Record(BaseModel):
         if not value.strip():
             raise ValueError("Blank identifier")
         return value
-
-    @field_validator("date", mode="before")
-    @classmethod
-    def calendar_day(cls, value):
-        if isinstance(value, str) and len(value) == 10:
-            return Date.fromisoformat(value)
-        if type(value) is Date:
-            return value
-        raise ValueError("Expected YYYY-MM-DD")
 
     @model_validator(mode="after")
     def check_counts(self):

@@ -1,11 +1,9 @@
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BeforeValidator
 
 from .analytics import Dashboard, Filters, Metadata, dashboard, metadata
-from .models import Dataset
+from .models import CalendarDay, Dataset
 
 router = APIRouter(prefix="/api")
 
@@ -14,14 +12,7 @@ def get_dataset(request: Request) -> Dataset:
     return request.app.state.dataset
 
 
-def parse_day(value: str) -> date:
-    if len(value) != 10 or value[4] != "-" or value[7] != "-":
-        raise ValueError("Expected YYYY-MM-DD")
-    return date.fromisoformat(value)
-
-
 Data = Annotated[Dataset, Depends(get_dataset)]
-Day = Annotated[date, BeforeValidator(parse_day)]
 
 
 @router.get("/health")
@@ -36,7 +27,7 @@ def services(data: Data) -> Metadata:
 
 @router.get("/dashboard")
 def overview(data: Data, service: Annotated[list[str] | None, Query()] = None,
-             start_date: Day | None = None, end_date: Day | None = None,
+             start_date: CalendarDay | None = None, end_date: CalendarDay | None = None,
              search: Annotated[str, Query(max_length=100)] = "") -> Dashboard:
     names = sorted(set(service or []))
     if set(names).difference(data.names):

@@ -3,7 +3,7 @@ import { Activity, CircleAlert, DollarSign, Info, Maximize2, TriangleAlert } fro
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts'
-import type { Dashboard, Day } from '../api'
+import type { Dashboard, Day, Metric } from '../api'
 import { count, dateRange, day, ms, offset, pct, short, signed, usd } from '../format'
 import { Modal } from './Controls'
 
@@ -14,7 +14,6 @@ const specs = {
   latency: { title: 'Daily P95 latency', color: '#8054dd' },
 }
 type Kind = keyof typeof specs
-type Metric = Exclude<Kind, 'latency'>
 const colors = ['#316bea', '#dc6c1b', '#07988b', '#be4899', '#60718d', '#7751d6', '#d2a01f', '#0085ad']
 
 function metricValue(metric: Metric, value: number | null) {
@@ -100,7 +99,7 @@ function formatAxis(kind: Kind, value: number) {
   return short(value)
 }
 
-interface Series { name: string; color: string; alert: boolean }
+interface Series { name: string; color: string; alert: boolean; values: (number | null)[] }
 
 function Detail({ data, kind, index, lines }: {
   data: Dashboard; kind: Kind; index: number; lines: Series[]
@@ -116,10 +115,9 @@ function Detail({ data, kind, index, lines }: {
       {kind === 'error_rate' && <div>Errors<b>{count(row.errors)}</b></div>}
       {observed < total && <p>Partial data · {observed} of {total} services</p>}
     </>}
-    {lines.map(({name, color, alert}) => <div key={name}>
+    {lines.map(({name, color, alert, values}) => <div key={name}>
       <span>{alert ? <TriangleAlert size={13} color={color} /> : <i style={{background: color}} />}{name}</span>
-      <b>{kind === 'latency' ? ms(data.latency_series[name][index]) :
-        metricValue(kind, data.alert_series[name][index][kind])}</b>
+      <b>{kind === 'latency' ? ms(values[index]) : metricValue(kind, values[index])}</b>
     </div>)}
   </div>
 }
@@ -136,22 +134,20 @@ function Plot({ kind, data, expanded = false }: {kind: Kind; data: Dashboard; ex
     const serviceColor = colors[metadata.services.indexOf(name) % colors.length]
     const stroke = data.alerts.length > 1 ? serviceColor :
       level === 'critical' ? '#b41941' : level === 'warning' ? '#ae5807' : serviceColor
-    return {name, color: stroke, alert: data.alerts.includes(name)}
+    const values = kind === 'latency' ? latency_series[name] : data.alert_series[name].map(row => row[kind])
+    return {name, color: stroke, alert: data.alerts.includes(name), values}
   }).sort((a, b) => Number(a.alert) - Number(b.alert))
   const visible = lines.filter(l => !hidden.includes(l.name))
-  const points = daily.map((row, i) => ({
-    ...row, values: Object.fromEntries(lines.map(({name}) => [name,
-      kind === 'latency' ? latency_series[name][i] : data.alert_series[name][i][kind]])),
-  }))
+  const points = daily.map((row, index) => ({...row, index}))
   const dots = daily.length < 3 ? { r: 3 } : false
-  const hasValues = kind === 'latency' ? visible.some(({name}) =>
-    latency_series[name].some(v => v !== null)) : daily.some(row => row[kind] !== null)
+  const hasValues = kind === 'latency' ? visible.some(line =>
+    line.values.some(v => v !== null)) : daily.some(row => row[kind] !== null)
   return <>
     <div className={expanded ? 'plot expanded' : 'plot'} role="group" aria-label={title + ' by day'}>
       {!hasValues ? <p className="no-values">No measurements available</p> :
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={points} margin={{ top: 8, left: 0, right: 14, bottom: 0 }}>
-            <Gradient id={id} color={color} />
+            {(kind === 'requests' || kind === 'error_rate') && <Gradient id={id} color={color} />}
             <CartesianGrid vertical={false} stroke="#dfe5ef" strokeDasharray="3 4" />
             <XAxis dataKey="date" tickFormatter={v => day(v)} axisLine={false} tickLine={false} interval="preserveStartEnd"
               minTickGap={22} tickMargin={10} tick={{fontSize: 11, fill: '#64748b'}} />
@@ -167,8 +163,8 @@ function Plot({ kind, data, expanded = false }: {kind: Kind; data: Dashboard; ex
                 radius={[3, 3, 0, 0]} isAnimationActive={false} /> :
               <Area dataKey={kind} stroke={color} strokeWidth={2.4} type="monotone"
                 dot={dots} fill={'url(#' + id + ')'} activeDot={{r: 4}} isAnimationActive={false} />)}
-            {visible.map(({ name, color: stroke, alert }) =>
-              <Line key={name} dataKey={d => d.values[name]} name={name} stroke={stroke}
+            {visible.map(({ name, color: stroke, alert, values }) =>
+              <Line key={name} dataKey={d => values[d.index]} name={name} stroke={stroke}
                 strokeWidth={alert ? 2.8 : 1.7} strokeDasharray={kind === 'latency' ? undefined : '6 4'}
                 type="linear" dot={dots} isAnimationActive={false} activeDot={{ r: 4 }} />)}
           </ComposedChart>

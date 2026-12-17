@@ -9,7 +9,6 @@ export interface Metadata {
   start: string
   end: string
   services: string[]
-  regions: string[]
   demo: boolean
 }
 
@@ -22,8 +21,10 @@ interface Metrics {
   costs: number
 }
 
+export type Metric = 'requests' | 'error_rate' | 'cost_usd'
 export type Day = Metrics & { date: string }
-export interface Change {
+
+interface Change {
   baseline: number | null
   recent: number | null
   delta: number | null
@@ -48,7 +49,7 @@ export interface Dashboard {
   metadata: Metadata
   filters: Filters
   summary: Metrics
-  weekly: Partial<Record<'requests' | 'error_rate' | 'cost_usd', Change>>
+  weekly: Partial<Record<Metric, Change>>
   daily: Day[]
   alert_series: Record<string, Metrics[]>
   latency_series: Record<string, (number | null)[]>
@@ -56,12 +57,17 @@ export interface Dashboard {
   alerts: string[]
   data_quality: {
     expected: number
-    findings: {date: string; service: string; issue: string; action: string}[]
+    findings: {date: string; service: string; action: string}[]
   }
 }
 
-export async function getDashboard(query: string, signal: AbortSignal): Promise<Dashboard> {
-  const res = await fetch('/api/dashboard?' + query, { signal })
+export async function getDashboard({service, search, start_date, end_date}: Filters, signal: AbortSignal): Promise<Dashboard> {
+  const params = new URLSearchParams()
+  service.forEach(name => params.append('service', name))
+  for (const [key, value] of Object.entries({search: search.trim(), start_date, end_date})) {
+    if (value) params.set(key, value)
+  }
+  const res = await fetch('/api/dashboard?' + params, { signal })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(typeof body?.detail === 'string' ? body.detail : 'Unable to load usage data.')

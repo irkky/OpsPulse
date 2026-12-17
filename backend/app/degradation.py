@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .metrics import error_rate, median_p95, totals
+from .metrics import median_p95, totals
 from .models import Record
 
 WINDOW = 7
@@ -45,37 +45,38 @@ def compare(values, counts, limits=None) -> Change:
 
 def windows(rows: list[Record], start: date, end: date) -> list[list[Record]]:
     """Compare only calendar windows entirely inside the selected dates."""
-    periods = [[], []]
-    if (end - start).days + 1 >= 2 * WINDOW:
-        split = end - timedelta(days=WINDOW - 1)
-        for row in rows:
-            if split - timedelta(days=WINDOW) <= row.date <= end:
-                periods[int(row.date >= split)].append(row)
-    return periods
+    if (end - start).days + 1 < 2 * WINDOW:
+        return [[], []]
+    split = end - timedelta(days=WINDOW - 1)
+    first = split - timedelta(days=WINDOW)
+    return [[r for r in rows if first <= r.date < split],
+            [r for r in rows if split <= r.date <= end]]
 
 
 def weekly_changes(rows: list[Record], names: list[str], start: date, end: date) -> dict[str, Change]:
     """Compare observed weekly KPIs only when every selected service has enough data."""
     periods = windows(rows, start, end)
+    if not all(periods):
+        return {}
+    summaries = [totals(week) for week in periods]
     result = {}
-    for metric in ("requests", "error_rate", "cost_usd"):
-        samples = periods
-        if metric == "error_rate":
-            samples = [[r for r in week if r.requests > 0] for week in periods]
-        elif metric == "cost_usd":
-            samples = [[r for r in week if r.cost_usd is not None] for week in periods]
-        coverage = [Counter(r.service for r in week) for week in samples]
-        if not names or any(counts[name] < MIN_DAYS for counts in coverage for name in names):
+    # Coverage varies by metric even though the weekly totals are shared.
+    for metric, coverage in {
+        "requests": [Counter(r.service for r in week) for week in periods],
+        "error_rate": [Counter(r.service for r in week if r.requests) for week in periods],
+        "cost_usd": [Counter(r.service for r in week if r.cost_usd is not None) for week in periods],
+    }.items():
+        if any(counts[name] < MIN_DAYS for counts in coverage for name in names):
             continue
-        values = [getattr(totals(week), metric) for week in samples]
-        result[metric] = compare(values, [len(week) for week in samples])
+        values = [getattr(summary, metric) for summary in summaries]
+        result[metric] = compare(values, [counts.total() for counts in coverage])
     return result
 
 
 def assess(rows: list[Record], start: date, end: date) -> Assessment:
     periods = windows(rows, start, end)
 
-    errors = compare([error_rate(p) for p in periods],
+    errors = compare([totals(p).error_rate for p in periods],
                      [sum(r.requests > 0 for r in p) for p in periods], ERROR_LIMITS)
     latency = compare([median_p95(p) for p in periods],
                       [sum(r.p95_ms is not None for r in p) for p in periods], LATENCY_LIMITS)

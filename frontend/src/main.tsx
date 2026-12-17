@@ -1,7 +1,7 @@
 import './style.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, Database, LayoutDashboard, List, SearchX, ServerCrash } from 'lucide-react'
+import { Activity, Database, LayoutDashboard, SearchX, ServerCrash } from 'lucide-react'
 import { useDashboard } from './useDashboard'
 import { day } from './format'
 import { Controls } from './components/Controls'
@@ -11,25 +11,20 @@ import { Attention, Quality, Services } from './components/Services'
 function App() {
   const { result, failure, pending, filters, update, reset, retry } = useDashboard()
   const [quality, setQuality] = useState(false)
-  const [section, setSection] = useState('overview')
   const hasData = !!result?.summary.observations && !failure
   function select(name: string) {
     update({service: [name], search: ''})
-    setSection('overview')
     window.scrollTo({top: 0})
   }
 
   return <>
     <header>
       <div className="wrap top">
-        <a className="brand" href="#overview" onClick={() => { reset(); setSection('overview') }}>
+        <a className="brand" href="#overview" onClick={reset}>
           <span><Activity size={24} strokeWidth={2.5} /></span>OpsPulse
         </a>
         <nav aria-label="Main">
-          <a href="#overview" aria-current={section === 'overview' ? 'page' : undefined}
-            onClick={() => setSection('overview')}><LayoutDashboard />Overview</a>
-          {hasData && <a href="#services" aria-current={section === 'services' ? 'page' : undefined}
-            onClick={() => setSection('services')}><List />Services</a>}
+          <a href="#overview" aria-current="page"><LayoutDashboard />Overview</a>
         </nav>
         {result && <div className="top-right">
           {result.metadata.demo && <strong className="demo">Demo data</strong>}

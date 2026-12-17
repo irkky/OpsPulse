@@ -62,8 +62,11 @@ def metadata(data: Dataset) -> Metadata:
 
 def dashboard(data: Dataset, filters: Filters) -> Dashboard:
     start, end = filters.start_date, filters.end_date
-    names = [name for name in data.names if name in (filters.service or data.names)
-             and filters.search.casefold() in name]
+    search = filters.search.casefold()
+    names = [name for name in data.names if search in name
+             and (not filters.service or name in filters.service)]
+    if end < data.start or start > data.end:
+        names = []
     days = list(calendar(max(start, data.start), min(end, data.end))) if names else []
     rows = [r for r in data.rows if start <= r.date <= end and r.service in names]
     per_day = defaultdict(list)
@@ -75,13 +78,14 @@ def dashboard(data: Dataset, filters: Filters) -> Dashboard:
     services = []
     latency = {}
     alert_series = {}
-    for name in names if days else []:
+    for name in names:
         group = per_service[name]
-        series = {r.date: r for r in group}
-        latency[name] = [series[day].p95_ms if day in series else None for day in days]
+        by_date = {r.date: r for r in group}
+        series = [by_date.get(day) for day in days]
+        latency[name] = [r.p95_ms if r else None for r in series]
         assessment = assess(group, start, end)
         if assessment.status in ("critical", "warning"):
-            alert_series[name] = [totals([series[d]]) if d in series else totals([]) for d in days]
+            alert_series[name] = [totals([r] if r else []) for r in series]
         billed = [r for r in group if r.cost_usd is not None]
         volume = sum(r.requests for r in billed)
         spend = sum((r.cost_usd for r in billed), Decimal(0))
