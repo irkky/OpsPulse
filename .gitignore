@@ -1,0 +1,16 @@
+service-usage.json
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.coverage
+node_modules/
+dist/
+.env*
+*.log
+*.tsbuildinfo
+.local/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
