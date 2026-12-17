@@ -1,143 +1,296 @@
-# OpsPulse
+<a name="top"></a>
+<div align="center">
+  <img src="frontend/public/pulse.svg" alt="" width="58" height="58">
+  <h1>OpsPulse</h1>
+  <p><strong>Eight services. Ten minutes. What needs attention first?</strong></p>
+  <p>See what changed this week, which service is slowing down and where the money went.</p>
+  <p>
+    <a href="#quick-start"><strong>Quick start</strong></a> &nbsp;·&nbsp;
+    <a href="#morning-review">Guided demo</a> &nbsp;·&nbsp;
+    <a href="#alert-rules">Alert rules</a> &nbsp;·&nbsp;
+    <a href="#data-decisions">Data quality</a> &nbsp;·&nbsp;
+    <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+    <a href="#api">API</a> &nbsp;·&nbsp;
+    <a href="#tests">Tests</a>
+  </p>
+</div>
 
-**Review eight services in ten minutes.** Check traffic, reliability and spend, then open a flagged service to see what changed over the past week.
+[![OpsPulse demo with weekly comparisons and a critical search alert above traffic and error charts](docs/overview.png)](docs/demo.png)
 
-[Quick start](#quick-start) · [Data decisions](#data-decisions) · [Alert rules](#alert-rules) · [API](#api) · [Tests](#tests)
-
-![Synthetic dashboard with weekly changes, a critical search alert, highlighted service trends and the service table](docs/demo.png)
-
-*This screenshot uses only the included synthetic data. The demo label identifies that mode.*
+<p align="center">
+  <a href="docs/demo.png"><strong>View all four charts and the service table ↗</strong></a><br>
+  <sub>Built-in synthetic demo · September 1–21, 2026 · No private records</sub>
+</p>
 
 ## Quick start
 
-Install **Python 3.11+** with pip and venv, and **Node.js 22.12+** with npm. From the repository root run
+Install **Python 3.11+** with pip and venv, and **Node.js 22.12+** with npm. In the repository root, run one command.
 
 ```sh
 python run.py
 ```
 
-Open [OpsPulse](http://127.0.0.1:8000) or [interactive API documentation](http://127.0.0.1:8000/docs). Stop with Ctrl+C. On systems where Python is called `python3`, use that executable.
+**[Open dashboard ↗](http://127.0.0.1:8000/)** &nbsp;·&nbsp; [Interactive API docs](http://127.0.0.1:8000/docs) &nbsp;·&nbsp; [Health check](http://127.0.0.1:8000/api/health)
 
-The launcher creates a local virtual environment, installs Python requirements, runs `npm ci`, type-checks and builds the UI, then starts Uvicorn on loopback. The first run needs internet access. Dependency installs are skipped when their manifest checksums match. Subsequent launches reuse the last successful build if both the frontend inputs and generated files still match their checksums.
+These links open your **local server**. The first run needs internet access to install dependencies. Leave the terminal open while you explore. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in that terminal to stop the server.
 
-**Windows startup** — Run only `python run.py`. The launcher uses the virtual environment automatically. Let the build finish and leave the server terminal open. If the terminal shows `Terminate batch job (Y/N)?` after an interruption, answer `Y`, wait for the PowerShell prompt and rerun the command. If OpsPulse is already serving the dashboard, the launcher prints its address and exits. Stop the original server before restarting with changed code or data, or set `OPSPULSE_PORT` to choose another port.
+> [!TIP]
+> A fresh checkout opens the **Demo data** dashboard automatically. To try the original 30-day assessment, place `service-usage.json` beside [run.py](run.py) and restart. Git ignores that file. Keep it out of public commits.
 
-### Choose a dataset
+<details>
+<summary><strong>Start from a fresh clone</strong></summary>
 
-- **Demo** — A clean checkout includes 21 days of synthetic observations in `data/service-usage.demo.json`. Look for the **Demo data** label. The demo includes a worsening search service and deliberate quality issues.
-- **Assessment** — Place the original `service-usage.json` alongside `run.py` and restart. Git ignores that file. Never force-add it. An invalid original stops startup with a diagnostic. Only an absent original selects the demo.
+```sh
+git clone https://github.com/irkky/OpsPulse.git
+cd OpsPulse
+python run.py
+```
 
-The reporting date is the last observation in the file. The dashboard does not poll live infrastructure.
+Use `python3` if that is the Python command on your system. The launcher creates `.venv`, installs the Python requirements, runs `npm ci`, checks TypeScript, builds the UI and starts Uvicorn. You do not need to activate the virtual environment. Subsequent launches reuse matching dependencies and verified build files.
 
-### Morning review
+</details>
 
-1. Check **Data quality** for gaps before interpreting a drop in traffic or spend.
-2. Review the three KPIs. Select a weekly change to inspect both date ranges, values and coverage. Under **Needs attention**, check the triggered signals and suggested investigation. Select **View service** to isolate that service across the dashboard.
-3. Hover over a chart for daily values or expand it for detail. Dashed lines show flagged services against the selected totals or weighted rate. The latency chart emphasizes their individual P95 lines. Toggle overlays in the legend without changing the selection.
-4. Reset the filters and sort **Service performance** by error rate, total spend or cost per 1,000 requests. The latter helps distinguish expensive requests from high volume.
+<details>
+<summary><strong>Already running, port busy or build interrupted?</strong></summary>
 
-## Architecture
-
-| Layer | Responsibility |
+| What you see | What to do |
 | --- | --- |
-| Ingestion and validation | A FastAPI lifespan hook loads the JSON once. Pydantic validates the daily records. Invalid identifiers, malformed dates, negative counts and errors exceeding requests fail validation. |
-| Preprocessing | Immutable records, duplicate resolution, measurement exclusions and an ordered list of findings. The source file stays untouched. |
-| Analytics | Pure Python functions compute filtered totals, aligned daily series, service summaries and two-week comparisons. Decimal arithmetic keeps money exact until response serialization. |
-| API | FastAPI injects the in-memory dataset. One dashboard response supplies all filtered views. Tests can substitute fixtures without accessing the local assessment file. |
-| Interface | React, TypeScript, Tailwind CSS and Recharts. A typed API client and a shared hook handle search debouncing, cancellation, loading, retry and empty results. Vite builds static files served from the same origin as the API. |
+| `OpsPulse is already running` | Open the printed address. The new command has exited. To stop the server, use the terminal that started it. |
+| Another app uses port 8000 | Set `OPSPULSE_PORT` to a free port. Use the new port in all local links. |
+| `Terminate batch job (Y/N)?` on Windows | Press <kbd>Y</kbd>, wait for the PowerShell prompt, then rerun `python run.py`. |
+| An invalid dataset error | Check the reported record and field. An unreadable or invalid original stops startup. Only an absent original selects the demo. |
 
-A small snapshot fits in memory and requires neither a database nor background workers. For frontend development, keep the backend running on port 8000 and run `npm --prefix frontend run dev` in another terminal. Vite proxies `/api` locally.
+**PowerShell**
 
-## Data decisions
+```powershell
+$env:OPSPULSE_PORT = "8001"
+python run.py
+```
 
-The input is an array of daily observations with `date`, `service`, `region`, `requests`, `errors`, `p95_ms` and `cost_usd`. This dataset has one region per service. We assume one record per service and calendar date. The observed service names and first and last dates define the expected grid.
+**macOS or Linux**
 
-| Assessment observation | Treatment |
-| --- | --- |
-| Identical payments-api rows on October 12 | Count one copy. Deduplication runs before canonical-name matching. |
-| Missing P95 for media-resize on October 5 and auth-api on October 15 | Preserve nulls, break the latency lines and retain the other measurements. |
-| Negative search charge on October 9 | Its purpose is unknown. Exclude the amount from recorded spend and unit cost. Keep traffic, errors and latency. |
-| Payments-API and payments-api on October 19 | The lowercase canonical record exists. Quarantine the conflicting mixed-case observation. Its traffic resembles gateway activity, but its identity cannot be verified. |
-| Missing web-gateway on October 19 | Leave a gap. No reassignment, interpolation or zero filling. |
+```sh
+OPSPULSE_PORT=8001 python3 run.py
+```
 
-An unambiguous name is trimmed and case-folded. A conflict keeps the single canonical spelling if one exists. Otherwise every conflicting row is quarantined. Data quality reports exclusions and missing service days for the selection. In the assessment period, 241 source rows yield 239 usable service days out of 240, with 237 latency and 238 cost measurements.
+</details>
 
-### Metric definitions
+## Morning review
 
-- **Requests** sum the observed request counts. **Error rate** is `100 × sum(errors) / sum(requests)`. A zero denominator yields null.
-- **Recorded cost** sums valid USD charges. **Cost / 1K** divides recorded spend by requests on those same billed days and multiplies by 1,000. No available charge yields null. A genuine zero remains zero.
-- **Latency** shows each service’s observed daily P95. The table reports the median of those daily observations. A combined request-level P95 requires raw samples or mergeable histograms.
-- Daily totals may be partial. Tooltips show incomplete coverage. Missing values appear as gaps or an em dash.
+Follow the **September demo** with all eight services selected. Open each question to check what you found.
 
-### Weekly comparisons
+| Time | In the dashboard | Decision |
+| --- | --- | --- |
+| **0–2 min** | Open **Data quality**, then select the weekly change under **Recorded cost**. | Can you compare both weeks fairly? |
+| **2–5 min** | Under **Needs attention**, choose **View service**. Compare error rate and daily P95. | Which service should you investigate first? |
+| **5–8 min** | Reset filters. Sort **Service performance** by **Recorded cost**, then **Cost / 1K**. | Is high spend driven by volume or unit cost? |
+| **8–10 min** | Expand a chart, inspect daily values and compare the timing of the changes. | What evidence would you check next? |
 
-The main figures cover the entire selection. The comparison below each figure uses its last seven calendar days and the seven before them. Each selected service must have at least five valid days for that metric in each week. Error rates require positive traffic. Missing costs count against cost coverage alone.
+<details>
+<summary><strong>Why does the cost card say Partial?</strong></summary>
 
-The weekly change is `100 × (recent − previous) / previous`. For a zero baseline only the absolute change is shown. A **Partial** label means at least one service day was missing for that metric. Compare the coverage counts before interpreting a change in recorded volume or spend. The dashboard never extrapolates missing days.
+The demo has **166 recorded charges out of 168 expected service days**. The `web-gateway` observation for September 8 is missing, and the `payments-api` charge for September 10 is negative. Both affect the earlier comparison week. Open the weekly detail to see **54 of 56** charges versus **56 of 56**.
+
+The recorded increase alone cannot tell you how much actual spending changed.
+
+</details>
+
+<details>
+<summary><strong>Which service needs attention, and why?</strong></summary>
+
+**Search** triggers both alert rules. This is the comparison you will see in the demo.
+
+| Signal | Sep 8–14 | Sep 15–21 | Change |
+| --- | ---: | ---: | ---: |
+| Weighted error rate | 0.59% | 1.81% | +1.22 percentage points |
+| Median daily P95 | 161 ms | 523 ms | +362 ms |
+
+**First check** — Look for upstream timeouts in failed requests. Compare slow traces with deployment times to see whether both symptoms began together. The daily observations cannot establish the cause.
+
+**Try it** — Select **Last 7d**. The status becomes **Limited data** because the previous week falls outside the selection. Reset filters to restore the comparison.
+
+</details>
+
+<details>
+<summary><strong>Does the most expensive service also cost the most per request?</strong></summary>
+
+**Search** leads total recorded spend at **$2,485.25**, or **$0.70 per 1,000 requests**. **Reports** costs **$3.70 per 1,000 requests**, with a smaller total of **$1,198.00**. Investigate Search first for reliability. Review Reports separately if the goal is to reduce unit cost.
+
+</details>
+
+> [!NOTE]
+> The headline figures cover the **entire selection**. Weekly changes compare only the **last seven days** with the **previous seven**. Dashed lines isolate flagged services on the aggregate charts. Toggle a legend entry to hide a line without changing the filters.
 
 ## Alert rules
 
-For each service, compare the latest seven calendar days in the selection with the preceding seven. The windows have matching weekday composition. A comparison requires a 14-day selection and at least five usable days per window for each evaluated metric.
+OpsPulse evaluates each service independently. Both thresholds in a row must be met for that signal to trigger.
 
-| Signal | Relative increase | Minimum absolute increase |
+| Signal | Minimum relative rise | Minimum absolute rise |
 | --- | ---: | ---: |
 | Weighted error rate | 50% | 0.20 percentage points |
 | Median daily P95 | 30% | 50 ms |
 
-Both limits must be met for a signal. A zero baseline uses the absolute limit alone. Two signals mean **Critical**, one means **Warning**. **No degradation detected** requires both metrics to be evaluable without triggers. Otherwise the service shows **Limited data**. Short ranges never borrow history outside the filter.
+| Status | What it means |
+| --- | --- |
+| 🔴 **Critical** | Both signals triggered. |
+| 🟠 **Warning** | One signal triggered. |
+| 🟢 **No degradation detected** | Both signals could be evaluated and neither crossed its thresholds. |
+| ⚪ **Limited data** | No signal triggered and at least one comparison lacked sufficient observations. |
 
-Alerts show relative changes alongside the original values. Error rate differences also appear in percentage points (pp), and latency differences in milliseconds. The suggested checks depend on the signals. For example, simultaneous increases warrant checking whether failed requests timed out on slow dependencies.
+<details>
+<summary><strong>How the calculations handle gaps, zeroes and percentiles</strong></summary>
 
-In the assessment snapshot, **search** triggers both rules for October 24–30 versus October 17–23. Check deployments and dependencies around the rise. These heuristics prioritize investigation and cannot establish a root cause.
+- **Coverage** — Comparisons need at least 14 selected calendar days and five valid days per metric in each week. A dashboard-wide KPI comparison requires this coverage for every selected service. **Partial** indicates that some observations are missing.
+- **Requests and errors** — Sum the recorded counts. Weighted error rate is `100 × total errors / total requests`. A zero denominator gives an unavailable rate. Days with zero traffic do not count toward error-rate coverage.
+- **Spend** — Sum valid USD charges using decimal arithmetic. Cost per 1,000 requests is `1,000 × recorded cost / requests on the same billed days`. A recorded zero is valid. An absent charge stays missing.
+- **Latency** — Each line shows one service’s daily P95. The table and alert windows use the median of those daily readings. A combined request-level P95 would require individual samples or mergeable histograms.
+- **Relative change** — Calculate `100 × (recent − previous) / previous` before display rounding. If the baseline is zero, show the absolute difference and apply only the absolute threshold.
+
+[Metric calculations](backend/app/metrics.py) · [Comparison rules](backend/app/degradation.py) · [Threshold tests](backend/tests/test_degradation.py)
+
+</details>
+
+## Data decisions
+
+The original **October 1–30 assessment** contains 241 rows for 240 expected service days. After excluding one duplicate and setting aside one ambiguous row, **239 service days** remain, with **237 latency readings** and **238 valid charges**.
+
+| October observation | How OpsPulse handles it |
+| --- | --- |
+| Oct 5 and 15 · missing P95 for `media-resize` and `auth-api` | Leave gaps in the latency lines. Keep traffic, errors and cost. |
+| Oct 9 · negative `search` cost | Exclude the unverified charge and its traffic from the unit-cost calculation. Retain the traffic in request and error totals. |
+| Oct 12 · identical `payments-api` rows | Count one copy before normalizing names. |
+| Oct 19 · `Payments-API` conflicts with `payments-api` | Keep the unique canonical row and quarantine the ambiguous one. |
+| Oct 19 · missing `web-gateway` | Leave a gap. Similar traffic patterns cannot prove the ambiguous row belongs to the gateway. |
+
+<details>
+<summary><strong>Input format and validation policy</strong></summary>
+
+The [synthetic dataset](data/service-usage.demo.json) is a JSON array. Its first observation looks like this.
+
+```json
+{
+  "date": "2026-09-01",
+  "service": "auth-api",
+  "region": "ap-south-1",
+  "requests": 116323,
+  "errors": 233,
+  "p95_ms": 74,
+  "cost_usd": 40.71
+}
+```
+
+Each service has one region in these snapshots. The expected grid spans every observed service and every calendar day from the first to the last date. Pydantic rejects malformed dates, blank identifiers, negative counts and errors exceeding requests.
+
+Names are trimmed and case-folded. When different observations collide on a service and date, only a single unambiguous canonical spelling can resolve the conflict. Otherwise all conflicting observations are quarantined. Cleaning happens in memory and leaves the source unchanged.
+
+[Validation](backend/app/models.py) · [Preprocessing](backend/app/preprocessing.py) · [Data quality tests](backend/tests/test_preprocessing.py)
+
+</details>
+
+**October finding** — Search also triggers both signals in the assessment data. Comparing October 24–30 with October 17–23, its weighted error rate rose from **0.84% to 2.70%** and median daily P95 rose from **264 ms to 1,102 ms**.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[JSON snapshot] --> B[Validate and clean]
+    B --> C[In-memory data]
+    C --> D[Filter and compare]
+    D --> E[FastAPI]
+    E --> F[React dashboard]
+    classDef source fill:#EAF1FF,stroke:#3268ED,color:#162C59
+    classDef logic fill:#E1F7F0,stroke:#068B70,color:#104D40
+    class A,B,C source
+    class D,E,F logic
+```
+
+| Follow a request | Design choice |
+| --- | --- |
+| [Startup](backend/app/main.py) → [Ingestion](backend/app/ingestion.py) | FastAPI loads one validated snapshot at startup. The data fits in memory, so the app needs no database or background workers. |
+| [Routes](backend/app/api.py) → [Analytics](backend/app/analytics.py) | Inject the dataset and return one filtered response for all cards, charts, alerts and service rows. Tests can substitute fixtures. |
+| [Typed client](frontend/src/api.ts) → [Dashboard hook](frontend/src/useDashboard.ts) | Debounce search and cancel outdated requests so a slow response cannot overwrite a newer filter. |
+| [React page](frontend/src/main.tsx) → [Charts](frontend/src/components/Charts.tsx) | TypeScript, Tailwind CSS and Recharts render the dashboard. FastAPI serves the Vite build and API from the same origin. |
 
 ## API
 
-| GET endpoint | Result |
-| --- | --- |
-| `/api/health` | Readiness and demo flag |
-| `/api/services` | All service names, regions, date bounds and demo flag |
-| `/api/dashboard` | Applied filters, metadata, totals, weekly changes, daily metrics, aligned latency series, service assessments, ranked alert names, flagged service trends and quality findings |
+With the server running, open a response below or use **[Try it out in Swagger UI](http://127.0.0.1:8000/docs)**.
 
-`weekly` contains only eligible KPI comparisons. Its `days` pair counts valid service days in the previous and recent weeks. `alert_series` maps flagged names to daily measurements aligned with `daily`. Existing consumers can still use the `stable` status code for **No degradation detected**.
+| GET request | Inspect |
+| --- | --- |
+| [`/api/health`](http://127.0.0.1:8000/api/health) | Readiness and the active demo flag |
+| [`/api/services`](http://127.0.0.1:8000/api/services) | Available services, regions and date bounds |
+| [`/api/dashboard`](http://127.0.0.1:8000/api/dashboard) | Metrics, daily series, service assessments, alerts and quality findings |
+| [Search over the final two demo weeks](http://127.0.0.1:8000/api/dashboard?service=search&start_date=2026-09-08&end_date=2026-09-21) | The comparison behind the September critical alert |
+
+<details>
+<summary><strong>Filter examples, response fields and HTTP errors</strong></summary>
 
 ```sh
 curl "http://127.0.0.1:8000/api/dashboard?service=auth-api&service=payments-api&search=api"
-curl "http://127.0.0.1:8000/api/dashboard?start_date=2026-09-08&end_date=2026-09-21&service=search"
+curl "http://127.0.0.1:8000/api/dashboard?service=search&start_date=2026-09-08&end_date=2026-09-21"
 ```
 
-The second request uses demo dates. Repeat `service` to select multiple exact names. The case-insensitive substring `search` narrows that set. Both date bounds are inclusive ISO dates. Omitted filters default to all available data. The daily calendar is clipped to dataset coverage. Each latency array follows the order of `daily`. Error rates use percentage units.
+Repeat `service` for exact service names. The case-insensitive `search` substring narrows that set and accepts up to 100 characters. Both dates are inclusive and use `YYYY-MM-DD`. Omitted filters select all available data.
 
-Valid empty queries return HTTP 200 with zero observations. Malformed dates, reversed intervals, unknown services and overly long search terms return 422. Unexpected server errors return a generic 500 response and a server-side log entry.
+- `daily` supplies the dates for `latency_series` and `alert_series`. Missing measurements remain `null`.
+- `weekly` contains eligible KPI comparisons. Each `days` pair counts covered service days in the previous and recent weeks.
+- `services[].assessment` explains each signal. The API status `stable` displays as **No degradation detected**.
+- `200` includes valid empty selections. `422` covers bad dates, reversed bounds, unknown services and oversized search terms. Unexpected failures return a generic `500` and produce a server log entry.
+
+</details>
 
 ## Tests
 
-After the first launch, use the project environment to install test dependencies and run the suite. On Windows PowerShell use
+After the first launch, run the checks from the repository root. The [test suite](backend/tests/) uses synthetic inputs and covers data handling, calculations, filter combinations, alert boundaries, API responses and launcher recovery.
+
+<details>
+<summary><strong>Backend · Windows PowerShell</strong></summary>
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-On macOS or Linux use
+</details>
+
+<details>
+<summary><strong>Backend · macOS or Linux</strong></summary>
 
 ```sh
 .venv/bin/python -m pip install -r backend/requirements-dev.txt
 .venv/bin/python -m pytest -q
 ```
 
-Run frontend checks from the repository root with
+</details>
+
+<details>
+<summary><strong>Frontend · Type checking, production build and development</strong></summary>
 
 ```sh
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-Pytest covers validation, conflicts, missing observations, weighted rates, matched cost denominators, date and service filtering, degradation boundaries, empty results and API responses. Tests run with synthetic inputs.
+For live frontend development, keep FastAPI running on port 8000. In another terminal run `npm --prefix frontend run dev`. Vite proxies `/api` to the backend.
 
-For a browser smoke test, open the demo, check the eight rows and critical search alert, select the last seven days and confirm limited history, combine search with service selection, sort the table, expand a chart and close it with Escape. Try an unmatched query, reset, and check that only the table scrolls horizontally on narrow screens.
+</details>
+
+<details>
+<summary><strong>Browser · Check the demo by hand</strong></summary>
+
+- [ ] Start with eight service rows and one critical Search alert.
+- [ ] Toggle the flagged series and confirm the KPI totals stay unchanged.
+- [ ] Expand a chart and press <kbd>Esc</kbd> to close it.
+- [ ] Select **Last 7d** and check that the dashboard explains the limited history.
+- [ ] Combine service filters with search, try an unmatched term, then reset.
+- [ ] On a narrow screen, confirm the service table scrolls horizontally within its panel.
+
+</details>
 
 ## Limitations and next improvement
 
-This is a local single-user snapshot reader. Restart it to load changed data. Its service-day key would need a region dimension for concurrent multi-region observations. Weekly comparisons can miss a sudden one-day spike.
+OpsPulse reads a local snapshot. Restart the server to load changed data. Concurrent multi-region observations would require including the region in the service-day key. A weekly comparison can also miss an isolated spike.
 
-**Next improvement** — With a longer history, compare each weekday against several prior matching weekdays. Backtest the thresholds against known incidents before adopting them for operational paging.
+**What I’d change next** — With more history, compare each weekday against several previous matching weekdays. Backtest the new thresholds against known incidents to measure how many false alarms they prevent and which incidents they miss.
+
+<p align="center"><a href="#top">↑ Back to top</a> &nbsp;·&nbsp; <a href="#quick-start">Run OpsPulse</a> &nbsp;·&nbsp; <a href="#morning-review">Repeat the demo</a></p>
