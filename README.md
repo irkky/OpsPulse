@@ -16,7 +16,9 @@ python run.py
 
 Open [OpsPulse](http://127.0.0.1:8000) or [interactive API documentation](http://127.0.0.1:8000/docs). Stop with Ctrl+C. On systems where Python is called `python3`, use that executable.
 
-The launcher creates a local virtual environment, installs Python requirements, runs `npm ci`, type-checks and builds the UI, then starts Uvicorn on loopback. The first run needs internet access. Dependency installs are skipped when their manifest checksums match. The frontend rebuilds on each launch. Set `OPSPULSE_PORT` to choose a different local port.
+The launcher creates a local virtual environment, installs Python requirements, runs `npm ci`, type-checks and builds the UI, then starts Uvicorn on loopback. The first run needs internet access. Dependency installs are skipped when their manifest checksums match. Subsequent launches reuse the last successful build if both the frontend inputs and generated files still match their checksums.
+
+**Windows startup** — Run only `python run.py`. The launcher uses the virtual environment automatically. Let the build finish and leave the server terminal open. If the terminal shows `Terminate batch job (Y/N)?` after an interruption, answer `Y`, wait for the PowerShell prompt and rerun the command. If OpsPulse is already serving the dashboard, the launcher prints its address and exits. Stop the original server before restarting with changed code or data, or set `OPSPULSE_PORT` to choose another port.
 
 ### Choose a dataset
 
