@@ -85,7 +85,13 @@ main { padding: 32px 0 56px; }
 .figure { font-size: clamp(26px,2.45vw,34px); line-height: 1.25; font-weight: 670;
   letter-spacing: -.046em; margin: 11px 0 4px; }
 .kpi p { font-size: 12px; }
-.spark { position: absolute; width: 34%; height: 42%; bottom: 21px; right: 5%; }
+.spark { position: absolute; width: 34%; height: 58px; top: 62px; right: 5%; }
+.weekly { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted);
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid #e7edf5; width: 100%; }
+.weekly b { font-size: 12px; font-weight: 650; color: #273b61; }
+.weekly span { color: #8b5106; }
+.weekly:hover, .weekly:hover b { color: var(--blue); }
+.weekly svg { margin-left: auto; }
 .attention { display: grid; gap: 10px; }
 .attention-heading h2 { display: flex; align-items: center; gap: 9px; }
 .attention-heading .badge { background: #fee4e5; color: #b72135; }
@@ -96,6 +102,14 @@ main { padding: 32px 0 56px; }
 .notice.warning { background: #fffaec; border: 1px solid #f3db99; color: #99540a; }
 .notice h3 { color: #18233a; font-size: 16px; gap: 10px; }
 .notice p { margin-top: 4px; font-size: 13px; color: #48546a; }
+.notice { align-items: start; }
+.notice > svg { margin-top: 2px; }
+.signals { display: flex; flex-wrap: wrap; gap: 5px 20px; margin: 6px 0; font-size: 13px;
+  font-variant-numeric: tabular-nums; }
+.signals span { color: #37465e; }
+.signals b { color: #b41941; margin-right: 4px; }
+.warning .signals b { color: #925107; }
+.explanation .signals { border: none; padding: 0; }
 .notice button { font-size: 13px; font-weight: 600; flex: none; }
 .notice button:hover, td button:hover { text-decoration: underline; }
 .message { background: #eaf1ff; color: #294d88; font-size: 13px; }
@@ -119,6 +133,9 @@ main { padding: 32px 0 56px; }
 .tip p { color: #9b530b; margin-top: 5px; }
 .legend { flex-wrap: wrap; gap: 6px 15px; margin-top: 13px; justify-content: center; }
 .legend button { font-size: 11px; color: #465570; gap: 5px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #465570; }
+.legend .flagged { font-weight: 650; }
+.legend em { width: 22px; border-top: 2px dashed; }
 .legend button[aria-pressed=false] { text-decoration: line-through; color: #78869d; }
 i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .services { overflow: hidden; }
@@ -143,7 +160,8 @@ dialog::backdrop { background: #15264066; }
 @media (max-width: 1060px) {
   .wrap { width: 94%; }
   .kpi { padding: 16px; }
-  .spark { width: 26%; height: 30%; top: 50px; }
+  .spark { width: 26%; height: 42px; top: 50px; }
+  .weekly { gap: 4px; flex-wrap: wrap; }
   .heading { align-items: flex-start; flex-direction: column; }
 }
 @media (min-width: 768px) and (max-width: 900px) {
@@ -178,7 +196,7 @@ dialog::backdrop { background: #15264066; }
   .kpi h2 span { width: 22px; height: 22px; border-radius: 6px; }
   .kpi h2 svg { width: 15px; }
   .figure { margin: 5px 0 0; font-size: 24px; }
-  .spark { width: 35%; height: 46%; top: 27%; }
+  .spark { width: 35%; height: 45px; top: 28px; }
   .attention-heading { gap: 4px; }
   .attention-heading button { font-size: 11px; }
   .notice { display: grid; grid-template-columns: auto 1fr; align-items: start; padding: 14px; gap: 10px; }

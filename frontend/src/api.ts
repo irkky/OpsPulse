@@ -48,7 +48,9 @@ export interface Dashboard {
   metadata: Metadata
   filters: Filters
   summary: Metrics
+  weekly: Partial<Record<'requests' | 'error_rate' | 'cost_usd', Change>>
   daily: Day[]
+  alert_series: Record<string, Metrics[]>
   latency_series: Record<string, (number | null)[]>
   services: Service[]
   alerts: string[]

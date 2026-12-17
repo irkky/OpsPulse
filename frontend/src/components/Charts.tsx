@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
-import { Activity, CircleAlert, DollarSign, Maximize2 } from 'lucide-react'
+import { Activity, CircleAlert, DollarSign, Info, Maximize2, TriangleAlert } from 'lucide-react'
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts'
 import type { Dashboard, Day } from '../api'
-import { count, day, ms, pct, short, usd } from '../format'
+import { count, dateRange, day, ms, offset, pct, short, signed, usd } from '../format'
 import { Modal } from './Controls'
 
 const specs = {
@@ -16,6 +16,39 @@ const specs = {
 type Kind = keyof typeof specs
 type Metric = Exclude<Kind, 'latency'>
 const colors = ['#316bea', '#dc6c1b', '#07988b', '#be4899', '#60718d', '#7751d6', '#d2a01f', '#0085ad']
+
+function metricValue(metric: Metric, value: number | null) {
+  return metric === 'requests' ? count(value) : metric === 'cost_usd' ? usd(value) : pct(value, 3)
+}
+
+function Weekly({ data, metric }: { data: Dashboard; metric: Metric }) {
+  const [open, setOpen] = useState(false)
+  const change = data.weekly[metric]
+  if (!change || change.delta === null) return null
+  const end = data.filters.end_date
+  const expected = data.services.length * 7
+  const partial = change.days.some(n => n < expected)
+  const delta = metric === 'error_rate' ? signed(change.delta, 3) + ' pp' :
+    (change.delta > 0 ? '+' : '') + metricValue(metric, change.delta)
+  return <>
+    <button className="weekly" onClick={() => setOpen(true)}>
+      <b>{change.percent === null ? delta : signed(change.percent) + '%'}</b>
+      Last 7d vs prior 7d {partial && <span>Partial</span>} <Info size={13} />
+    </button>
+    {open && <Modal title={specs[metric].title + ' · Weekly comparison'} close={() => setOpen(false)}>
+      <div className="explanation">
+        {[change.baseline, change.recent].map((value, i) => <p key={i}>
+          {dateRange(offset(end, i * 7 - 13), offset(end, i * 7 - 7))} · <b>{metricValue(metric, value)}</b>
+          <br />{change.days[i]} of {expected} service days recorded
+        </p>)}
+        <p>Change of <b>{delta}</b>{change.percent === null ? ' from zero. Relative change is undefined.' :
+          ' (' + signed(change.percent) + '%).'}</p>
+        {metric === 'error_rate' && <p>Percentage points (pp) show the difference between weekly weighted rates.</p>}
+        {partial && <p>Partial coverage. Missing observations can affect this comparison.</p>}
+      </div>
+    </Modal>}
+  </>
+}
 
 function Gradient({ id, color }: { id: string; color: string }) {
   return <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
@@ -54,6 +87,7 @@ export function Cards({ data }: { data: Dashboard }) {
         <div className="figure">{value}</div>
         <p>{detail}</p>
         <Sparkline daily={daily} metric={metric} />
+        <Weekly data={data} metric={metric} />
       </section>
     })}
   </div>
@@ -66,8 +100,10 @@ function formatAxis(kind: Kind, value: number) {
   return short(value)
 }
 
+interface Series { name: string; color: string; alert: boolean }
+
 function Detail({ data, kind, index, lines }: {
-  data: Dashboard; kind: Kind; index: number; lines: {name: string; color: string}[]
+  data: Dashboard; kind: Kind; index: number; lines: Series[]
 }) {
   const row = data.daily[index]
   if (!row) return null
@@ -75,15 +111,16 @@ function Detail({ data, kind, index, lines }: {
   const observed = kind === 'cost_usd' ? row.costs : row.observations
   return <div className="tip">
     <strong>{day(row.date, true)}</strong>
-    {kind === 'latency' ? lines.map(({name, color}) => <div key={name}>
-      <span><i style={{background: color}} />{name}</span>
-      <b>{ms(data.latency_series[name][index])}</b>
-    </div>) : <>
-      <div>{specs[kind].title}<b>{kind === 'cost_usd' ? usd(row.cost_usd) :
-        kind === 'requests' ? count(row.requests) : pct(row.error_rate, 3)}</b></div>
+    {kind !== 'latency' && <>
+      <div>{specs[kind].title}<b>{metricValue(kind, row[kind])}</b></div>
       {kind === 'error_rate' && <div>Errors<b>{count(row.errors)}</b></div>}
       {observed < total && <p>Partial data · {observed} of {total} services</p>}
     </>}
+    {lines.map(({name, color, alert}) => <div key={name}>
+      <span>{alert ? <TriangleAlert size={13} color={color} /> : <i style={{background: color}} />}{name}</span>
+      <b>{kind === 'latency' ? ms(data.latency_series[name][index]) :
+        metricValue(kind, data.alert_series[name][index][kind])}</b>
+    </div>)}
   </div>
 }
 
@@ -92,11 +129,19 @@ function Plot({ kind, data, expanded = false }: {kind: Kind; data: Dashboard; ex
   const [hidden, setHidden] = useState<string[]>([])
   const { color, title } = specs[kind]
   const { daily, metadata, latency_series } = data
-  const lines = Object.keys(latency_series).map(name =>
-    ({name, color: colors[metadata.services.indexOf(name) % colors.length]}))
+  const single = data.services.length === 1
+  const names = kind === 'latency' ? Object.keys(latency_series) : single ? [] : data.alerts
+  const lines = names.map(name => {
+    const level = data.services.find(s => s.service === name)?.assessment.status
+    const serviceColor = colors[metadata.services.indexOf(name) % colors.length]
+    const stroke = data.alerts.length > 1 ? serviceColor :
+      level === 'critical' ? '#b41941' : level === 'warning' ? '#ae5807' : serviceColor
+    return {name, color: stroke, alert: data.alerts.includes(name)}
+  }).sort((a, b) => Number(a.alert) - Number(b.alert))
   const visible = lines.filter(l => !hidden.includes(l.name))
   const points = daily.map((row, i) => ({
-    ...row, values: Object.fromEntries(lines.map(({name}) => [name, latency_series[name][i]])),
+    ...row, values: Object.fromEntries(lines.map(({name}) => [name,
+      kind === 'latency' ? latency_series[name][i] : data.alert_series[name][i][kind]])),
   }))
   const dots = daily.length < 3 ? { r: 3 } : false
   const hasValues = kind === 'latency' ? visible.some(({name}) =>
@@ -117,22 +162,26 @@ function Plot({ kind, data, expanded = false }: {kind: Kind; data: Dashboard; ex
               cursor={{stroke: '#94a3b8', strokeDasharray: '3 3', fill: '#eff6ff'}}
               content={({active, label}) => active ? <Detail kind={kind} data={data}
                 index={daily.findIndex(d => d.date === label)} lines={visible} /> : null} />
-            {kind === 'latency' ? visible.map(({ name, color: stroke }) =>
-              <Line key={name} dataKey={d => d.values[name]}
-                name={name} stroke={stroke} strokeWidth={2} type="linear" dot={dots}
-                isAnimationActive={false} activeDot={{ r: 4 }} />) :
-              kind === 'cost_usd' ? <Bar dataKey={kind} fill={color} maxBarSize={32}
+            {kind !== 'latency' && (kind === 'cost_usd' ? <Bar dataKey={kind} fill={color}
+                fillOpacity={visible.length ? 0.55 : 1} maxBarSize={32}
                 radius={[3, 3, 0, 0]} isAnimationActive={false} /> :
               <Area dataKey={kind} stroke={color} strokeWidth={2.4} type="monotone"
-                dot={dots} fill={'url(#' + id + ')'} activeDot={{r: 4}} isAnimationActive={false} />}
+                dot={dots} fill={'url(#' + id + ')'} activeDot={{r: 4}} isAnimationActive={false} />)}
+            {visible.map(({ name, color: stroke, alert }) =>
+              <Line key={name} dataKey={d => d.values[name]} name={name} stroke={stroke}
+                strokeWidth={alert ? 2.8 : 1.7} strokeDasharray={kind === 'latency' ? undefined : '6 4'}
+                type="linear" dot={dots} isAnimationActive={false} activeDot={{ r: 4 }} />)}
           </ComposedChart>
         </ResponsiveContainer>}
     </div>
-    {kind === 'latency' && <div className="legend">
-      {lines.map(({name, color}) => <button key={name} aria-pressed={!hidden.includes(name)}
-        disabled={visible.length === 1 && visible[0].name === name}
+    {lines.length > 0 && <div className="legend">
+      {kind !== 'latency' && <span><i style={{background: color}} />All selected</span>}
+      {lines.map(({name, color, alert}) => <button key={name} aria-pressed={!hidden.includes(name)}
+        className={alert ? 'flagged' : undefined}
+        disabled={kind === 'latency' && visible.length === 1 && visible[0].name === name}
         onClick={() => setHidden(hidden.includes(name) ? hidden.filter(n => n !== name) : [...hidden, name])}>
-        <i style={{background: color}} />{name}</button>)}
+        {alert ? <TriangleAlert size={13} color={color} aria-label="Needs attention" /> :
+          <i style={{background: color}} />}{name}{alert && kind !== 'latency' && <em style={{borderColor:color}} />}</button>)}
     </div>}
   </>
 }
@@ -140,7 +189,7 @@ function Plot({ kind, data, expanded = false }: {kind: Kind; data: Dashboard; ex
 export function Charts({ data }: { data: Dashboard }) {
   const [zoom, setZoom] = useState<Kind>()
   const kinds: Kind[] = ['requests', 'error_rate', 'latency', 'cost_usd']
-  const key = data.services.map(s => s.service).join(',')
+  const key = data.services.map(s => s.service + s.assessment.status).join(',')
   return <div className="grid lg:grid-cols-2 gap-4">
     {kinds.map(kind => <section key={kind} className="panel chart">
       <div className="flex justify-between items-center mb-5">

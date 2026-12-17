@@ -1,19 +1,37 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CircleCheck, Info, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, CircleCheck, Info, OctagonAlert, TriangleAlert } from 'lucide-react'
 import type { Dashboard, Service } from '../api'
-import { count, day, ms, offset, pct, usd } from '../format'
+import { count, day, ms, offset, pct, signed, usd } from '../format'
 import { Modal } from './Controls'
 
 type Props = { data: Dashboard; select: (name: string) => void }
-const labels = { critical: 'Critical', warning: 'Warning', stable: 'Stable', insufficient: 'Limited data' }
+const labels = { critical: 'Critical', warning: 'Warning', stable: 'No degradation detected', insufficient: 'Limited data' }
 const statuses = Object.keys(labels)
 
-function reasoning(s: Service) {
+function investigation(s: Service) {
   const { error, latency } = s.assessment
-  const changes = []
-  if (error.triggered) changes.push('Error rate rose from ' + pct(error.baseline) + ' to ' + pct(error.recent))
-  if (latency.triggered) changes.push('median daily P95 rose from ' + ms(latency.baseline) + ' to ' + ms(latency.recent))
-  return changes.join(' and ').replace(/^m/, 'M') + '.'
+  if (error.triggered && latency.triggered)
+    return 'Check failed requests for upstream timeouts. Compare slow traces with recent deployments to see if both increases started together.'
+  if (error.triggered)
+    return 'Group failures by endpoint and status code. Check whether the largest increase followed a release or configuration change.'
+  return 'Inspect slow traces for database waits or dependency delays. Compare queue depth with traffic during the slowdown.'
+}
+
+function Signals({ service }: {service: Service}) {
+  return <div className="signals">
+    {(['error', 'latency'] as const).map(metric => {
+      const change = service.assessment[metric]
+      if (!change.triggered || change.delta === null) return null
+      const error = metric === 'error'
+      const format = error ? pct : ms
+      return <span key={metric}>
+        {error ? 'Error rate' : 'Median daily P95'} <b>
+          {change.percent === null ? 'from zero' : signed(change.percent) + '%'}
+        </b> {format(change.baseline)} → {format(change.recent)}
+        {error ? ' (' + signed(change.delta, 2) + ' pp)' : ' (+' + ms(change.delta) + ')'}
+      </span>
+    })}
+  </div>
 }
 
 export function Attention({data, select}: Props) {
@@ -33,10 +51,11 @@ export function Attention({data, select}: Props) {
       </button>
     </div>
     {focus.map(s => <article key={s.service} className={'notice ' + s.assessment.status}>
-      <TriangleAlert size={22} />
+      {s.assessment.status === 'critical' ? <OctagonAlert size={22} /> : <TriangleAlert size={22} />}
       <div className="grow">
         <h3>{s.service}<span className={'status ' + s.assessment.status}>{labels[s.assessment.status]}</span></h3>
-        <p>{reasoning(s)}</p>
+        <Signals service={s} />
+        <p><strong>Investigate</strong> · {investigation(s)}</p>
       </div>
       {data.services.length > 1 ?
         <button onClick={() => select(s.service)}>View service <ArrowRight size={15} /></button> :
@@ -45,7 +64,7 @@ export function Attention({data, select}: Props) {
     {limited && <p className="message"><Info />{!full ?
       'Select at least 14 days to compare the latest two weeks.' :
       'Some services have fewer than five valid days per metric in a comparison week.'}</p>}
-    {!focus.length && !limited && <p className="message"><CircleCheck /> No deterioration detected in the selected services.</p>}
+    {!focus.length && !limited && <p className="message"><CircleCheck /> No degradation detected in the selected services.</p>}
     {details && <Modal title="How performance is assessed" close={() => setDetails(false)}>
       <div className="explanation">
         <p>We compare the final 7 days with the preceding 7 days inside your selection. Each metric needs at least 5 valid days in both weeks.</p>
@@ -53,7 +72,8 @@ export function Attention({data, select}: Props) {
         <p><b>Latency</b> triggers at a 30% increase in median daily P95 with a rise of at least 50 ms.</p>
         <p>Only the absolute threshold applies for a zero baseline. One trigger means warning. Both mean critical.</p>
         {focus.map(s => <div key={s.service}><h3>{s.service}</h3>
-          <p>{reasoning(s)} Check recent deployments, dependencies and resource saturation.</p></div>)}
+          <Signals service={s} />
+          <p>{investigation(s)}</p></div>)}
       </div>
     </Modal>}
   </section>

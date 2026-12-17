@@ -4,7 +4,9 @@
 
 [Quick start](#quick-start) · [Data decisions](#data-decisions) · [Alert rules](#alert-rules) · [API](#api) · [Tests](#tests)
 
-![OpsPulse showing a critical search alert, daily traffic, error rate, service latency and spend using synthetic data](docs/demo.png)
+![Synthetic dashboard with weekly changes, a critical search alert, highlighted service trends and the service table](docs/demo.png)
+
+*This screenshot uses only the included synthetic data. The demo label identifies that mode.*
 
 ## Quick start
 
@@ -30,8 +32,8 @@ The reporting date is the last observation in the file. The dashboard does not p
 ### Morning review
 
 1. Check **Data quality** for gaps before interpreting a drop in traffic or spend.
-2. Review the three KPIs and **Needs attention**. Select **View service** to isolate the affected service across the dashboard.
-3. Hover over a chart for daily values, expand it for detail or toggle latency lines in the legend. Use the comparison dates to inspect the alert rules.
+2. Review the three KPIs. Select a weekly change to inspect both date ranges, values and coverage. Under **Needs attention**, check the triggered signals and suggested investigation. Select **View service** to isolate that service across the dashboard.
+3. Hover over a chart for daily values or expand it for detail. Dashed lines show flagged services against the selected totals or weighted rate. The latency chart emphasizes their individual P95 lines. Toggle overlays in the legend without changing the selection.
 4. Reset the filters and sort **Service performance** by error rate, total spend or cost per 1,000 requests. The latter helps distinguish expensive requests from high volume.
 
 ## Architecture
@@ -67,6 +69,12 @@ An unambiguous name is trimmed and case-folded. A conflict keeps the single cano
 - **Latency** shows each service’s observed daily P95. The table reports the median of those daily observations. A combined request-level P95 requires raw samples or mergeable histograms.
 - Daily totals may be partial. Tooltips show incomplete coverage. Missing values appear as gaps or an em dash.
 
+### Weekly comparisons
+
+The main figures cover the entire selection. The comparison below each figure uses its last seven calendar days and the seven before them. Each selected service must have at least five valid days for that metric in each week. Error rates require positive traffic. Missing costs count against cost coverage alone.
+
+The weekly change is `100 × (recent − previous) / previous`. For a zero baseline only the absolute change is shown. A **Partial** label means at least one service day was missing for that metric. Compare the coverage counts before interpreting a change in recorded volume or spend. The dashboard never extrapolates missing days.
+
 ## Alert rules
 
 For each service, compare the latest seven calendar days in the selection with the preceding seven. The windows have matching weekday composition. A comparison requires a 14-day selection and at least five usable days per window for each evaluated metric.
@@ -76,7 +84,9 @@ For each service, compare the latest seven calendar days in the selection with t
 | Weighted error rate | 50% | 0.20 percentage points |
 | Median daily P95 | 30% | 50 ms |
 
-Both limits must be met for a signal. A zero baseline uses the absolute limit alone. Two signals mean **Critical**, one means **Warning**. **Stable** requires both metrics to be evaluable without triggers. Otherwise the service shows **Limited data**. Short ranges never borrow history outside the filter.
+Both limits must be met for a signal. A zero baseline uses the absolute limit alone. Two signals mean **Critical**, one means **Warning**. **No degradation detected** requires both metrics to be evaluable without triggers. Otherwise the service shows **Limited data**. Short ranges never borrow history outside the filter.
+
+Alerts show relative changes alongside the original values. Error rate differences also appear in percentage points (pp), and latency differences in milliseconds. The suggested checks depend on the signals. For example, simultaneous increases warrant checking whether failed requests timed out on slow dependencies.
 
 In the assessment snapshot, **search** triggers both rules for October 24–30 versus October 17–23. Check deployments and dependencies around the rise. These heuristics prioritize investigation and cannot establish a root cause.
 
@@ -86,7 +96,9 @@ In the assessment snapshot, **search** triggers both rules for October 24–30 v
 | --- | --- |
 | `/api/health` | Readiness and demo flag |
 | `/api/services` | All service names, regions, date bounds and demo flag |
-| `/api/dashboard` | Applied filters, metadata, totals, daily metrics, aligned latency series, service assessments, ranked alert names and quality findings |
+| `/api/dashboard` | Applied filters, metadata, totals, weekly changes, daily metrics, aligned latency series, service assessments, ranked alert names, flagged service trends and quality findings |
+
+`weekly` contains only eligible KPI comparisons. Its `days` pair counts valid service days in the previous and recent weeks. `alert_series` maps flagged names to daily measurements aligned with `daily`. Existing consumers can still use the `stable` status code for **No degradation detected**.
 
 ```sh
 curl "http://127.0.0.1:8000/api/dashboard?service=auth-api&service=payments-api&search=api"

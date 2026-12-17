@@ -32,6 +32,9 @@ async def test_demo_dashboard(client):
     assert view["summary"]["observations"] == 167
     assert view["alerts"] == ["search"]
     assert view["services"][0]["assessment"]["status"] == "critical"
+    assert set(view["weekly"]) == {"requests", "cost_usd", "error_rate"}
+    assert list(view["alert_series"]) == view["alerts"]
+    assert len(view["alert_series"]["search"]) == len(view["daily"])
     assert len(view["data_quality"]["findings"]) == 5
 
 
@@ -52,6 +55,7 @@ async def test_combined_filters(client):
     assert view["summary"]["observations"] == 2
     assert list(view["latency_series"]) == ["auth-api"]
     assert view["services"][0]["assessment"]["status"] == "insufficient"
+    assert view["weekly"] == view["alert_series"] == {}
 
 
 @pytest.mark.parametrize("query", ["search=zzzz", "start_date=2027-01-01",

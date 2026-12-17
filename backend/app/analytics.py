@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from .degradation import Assessment, assess
+from .degradation import Assessment, Change, assess, weekly_changes
 from .metrics import Totals, median_p95, totals
 from .models import Dataset, Finding
 from .preprocessing import calendar
@@ -46,8 +46,10 @@ class Dashboard(BaseModel):
     metadata: Metadata
     filters: Filters
     summary: Totals
+    weekly: dict[str, Change]
     daily: list[Day]
     latency_series: dict[str, list[int | None]]
+    alert_series: dict[str, list[Totals]]
     services: list[Service]
     alerts: list[str]
     data_quality: Quality
@@ -72,10 +74,14 @@ def dashboard(data: Dataset, filters: Filters) -> Dashboard:
 
     services = []
     latency = {}
+    alert_series = {}
     for name in names if days else []:
         group = per_service[name]
-        series = {r.date: r.p95_ms for r in group}
-        latency[name] = [series.get(day) for day in days]
+        series = {r.date: r for r in group}
+        latency[name] = [series[day].p95_ms if day in series else None for day in days]
+        assessment = assess(group, start, end)
+        if assessment.status in ("critical", "warning"):
+            alert_series[name] = [totals([series[d]]) if d in series else totals([]) for d in days]
         billed = [r for r in group if r.cost_usd is not None]
         volume = sum(r.requests for r in billed)
         spend = sum((r.cost_usd for r in billed), Decimal(0))
@@ -83,15 +89,16 @@ def dashboard(data: Dataset, filters: Filters) -> Dashboard:
             service=name, region=", ".join(sorted({r.region for r in group})) or None,
             **totals(group).model_dump(), median_daily_p95_ms=median_p95(group),
             cost_per_1k=spend * 1000 / volume if volume else None,
-            assessment=assess(group, start, end),
+            assessment=assessment,
         ))
     order = ["critical", "warning", "insufficient", "stable"]
     services.sort(key=lambda s: order.index(s.assessment.status))
     findings = [f for f in data.findings if start <= f.date <= end and f.service in names]
     return Dashboard(
         metadata=metadata(data), filters=filters, summary=totals(rows), services=services,
+        weekly=weekly_changes(rows, names, start, end), alert_series=alert_series,
         daily=[Day(date=d, **totals(per_day[d]).model_dump()) for d in days],
         latency_series=latency,
-        alerts=[s.service for s in services if s.assessment.status in ("critical", "warning")],
+        alerts=[s.service for s in services if s.service in alert_series],
         data_quality=Quality(expected=len(days) * len(names), findings=findings),
     )
